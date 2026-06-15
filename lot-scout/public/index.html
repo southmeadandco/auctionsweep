@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lot Scout — auction opportunity terminal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Spectral:wght@500;600&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="masthead">
+    <div class="mark">Lot Scout <span class="dot">·</span> <span class="sub">opportunity terminal</span></div>
+    <div class="tagline">Read a card sale the way a buyer reads a price ladder.</div>
+  </header>
+
+  <div class="panel">
+    <div class="eyebrow" style="margin-bottom:10px">01 · Load lots</div>
+    <div class="grid">
+      <div>
+        <label class="fld" for="src">Paste the JSON from the collector userscript (or any array of <code>{lot,title,est,bid,url}</code>).</label>
+        <textarea id="src" placeholder='[{"lot":"42102","title":"1973 Topps Mike Schmidt #615 SGC 4.5","est":200,"bid":110}]'></textarea>
+        <div class="hint">Run the <b>Lot Scout collector</b> userscript on the Heritage gallery, sweep the sale, hit Copy, paste here. Or click <b>Load sample</b> to try it on the demo sale.</div>
+      </div>
+      <div>
+        <div class="eyebrow" style="margin-bottom:10px">Your numbers</div>
+        <div class="knobs">
+          <div class="knob"><label class="fld">Buyer's premium %</label><input id="bp" type="number" value="20" step="0.5"></div>
+          <div class="knob"><label class="fld">Min premium $/lot</label><input id="minfee" type="number" value="14" step="1"></div>
+          <div class="knob"><label class="fld">Shipping in $/lot</label><input id="shipin" type="number" value="18" step="1"></div>
+          <div class="knob"><label class="fld">Your resale fee %</label><input id="sellfee" type="number" value="13" step="0.5"></div>
+          <div class="knob"><label class="fld">Target net margin %</label><input id="target" type="number" value="30" step="1"></div>
+          <div class="knob"><label class="fld">Concurrent checks</label><input id="conc" type="number" value="3" step="1" min="1" max="6"></div>
+        </div>
+        <div class="hint">All-in = bid + premium (≥ min) + shipping. Max bid solves for your target margin after resale fee. Saved on this device.</div>
+      </div>
+    </div>
+    <div class="row-btns">
+      <button class="primary" id="parseBtn">Load lots</button>
+      <button class="ghost" id="loadSample">Load sample</button>
+      <button class="ghost" id="clearBtn">Clear</button>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <div class="eyebrow">02 · Ledger</div>
+    <span class="count" id="count">no lots</span>
+    <div class="spacer"></div>
+    <div class="selbar">
+      <button class="ghost" id="selUnder">Select under-floor</button>
+      <button class="ghost" id="selNone">Clear selection</button>
+      <span id="selCount">0 selected</span>
+    </div>
+    <select id="filter">
+      <option value="all">All types</option>
+      <option value="single">Singles only</option>
+      <option value="set">Sets only</option>
+      <option value="lot">Lots / groups</option>
+      <option value="under">Under estimate floor</option>
+      <option value="scored">Scored only</option>
+    </select>
+  </div>
+
+  <div class="row-btns" style="margin:0 0 8px">
+    <button class="primary" id="scoreBtn">Find opportunity buys · live comps</button>
+    <button class="ghost" id="exportBtn">Copy results (CSV)</button>
+    <span class="legend">
+      <span><b class="v-buy">BUY</b> all-in below market</span>
+      <span><b class="v-watch">WATCH</b> at market</span>
+      <span><b class="v-pass">PASS</b> above market</span>
+      <span><b class="flag-under">◆</b> bid ≤ floor</span>
+    </span>
+  </div>
+  <div class="statusbar" id="status"></div>
+
+  <div class="panel" style="padding:6px 6px 2px;overflow-x:auto">
+    <table id="tbl">
+      <thead><tr>
+        <th class="no-sort"><input type="checkbox" class="chk" id="selAll"></th>
+        <th data-k="lot">Lot</th><th data-k="year">Yr</th><th class="no-sort">Description</th>
+        <th data-k="grade">Grade</th><th data-k="est" class="num">Floor</th><th data-k="bid" class="num">Bid</th>
+        <th data-k="allin" class="num">All-in</th><th data-k="ratio" class="num">Bid/Floor</th>
+        <th data-k="fmv" class="num">Est. FMV</th><th data-k="maxbid" class="num">Max bid</th>
+        <th data-k="margin" class="num">Proj. margin</th><th class="no-sort">Read</th>
+        <th class="no-sort" data-k="verdictRank">Verdict</th>
+      </tr></thead>
+      <tbody id="tbody"><tr><td colspan="14" class="empty">Load the sample, or paste collector JSON.</td></tr></tbody>
+    </table>
+  </div>
+
+  <details class="note">
+    <summary>How the read works · costs · limits</summary>
+    <p>
+      <b>Local screen (free):</b> ◆ marks lots whose current bid is at/under Heritage's own estimate floor. That floor is a conservative starting number, not market value — a where-to-look signal, never a verdict.<br><br>
+      <b>Live-comp pass:</b> sends each selected lot to the <code>/api/score</code> function, which has Claude search recent solds (eBay, Heritage realized, Fanatics Collect, PSA APR, 130point) for that exact card and grade, returns an FMV band, and the terminal computes the most you can bid and still clear your target margin after the 20% premium, shipping, and resale fee.<br><br>
+      <b>Cost:</b> each comp check is one Claude call with web search — figure a few cents of tokens plus Anthropic's web-search fee (~$10 per 1,000 searches). Score a filtered shortlist, not 10,000 lots.<br><br>
+      <b>Always sanity-check FMV against the lot photos before bidding</b> — centering, qualifiers and condition notes move real money and a title string can't see them.
+    </p>
+  </details>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

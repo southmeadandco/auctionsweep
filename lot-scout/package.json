@@ -1,0 +1,11 @@
+{
+  "name": "lot-scout",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Auction opportunity scanner for Heritage sports card sales — collector userscript + server-side comp scorer + ranking terminal.",
+  "scripts": {
+    "dev": "netlify dev",
+    "deploy": "netlify deploy --prod"
+  },
+  "engines": { "node": ">=18" }
+}
